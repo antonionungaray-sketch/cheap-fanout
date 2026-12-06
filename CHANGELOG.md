@@ -70,7 +70,7 @@ hallazgos en [`Bugs/`](Bugs/).
 
 ## [1.7.0] — 2026-11-26
 
-> **Estado del release:** en la rama `feat/google-fanout`, sin publicar. Lo pidió Antonio; lo diseñó,
+> **Estado del release:** publicado el 2026-11-26 (rama `feat/google-fanout` fusionada a `main`). Lo pidió Antonio; lo diseñó,
 > implementó y probó Claude Opus 5.5. Spec: `docs/superpowers/specs/2026-11-21-google-fanout-design.md`.
 > Mediciones: [`Bugs/hallazgos-2026-11-26.md`](Bugs/hallazgos-2026-11-26.md).
 
