@@ -38,6 +38,8 @@ chk opencode opencode "sin él no hay agentes baratos (obligatorio)" 1
 chk codex    codex    "opcional: habilita los jobs 'codex' (presupuesto ChatGPT)" 0
 chk timeout  timeout  "opcional: sin él los jobs corren sin plazo" 0
 chk agy      agy      "opcional: habilita los jobs 'agy:' (cuota de Google AI Pro/Ultra)" 0
+chk python3  python3  "opcional: go-budget lo usa para leer la base de opencode" 0
+chk jq       jq       "opcional: go-budget lo usa para leer los límites del endpoint de Go" 0
 echo
 
 echo "Puertas configuradas:"

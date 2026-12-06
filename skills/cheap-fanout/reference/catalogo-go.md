@@ -1,13 +1,126 @@
-# Catálogo y mediciones del pool Go (releído y re-medido el 2026-11-20)
+# Catálogo y mediciones del pool Go (releído y re-medido el 2026-12-06)
 
 > Material de referencia del skill `cheap-fanout`. Ábrelo cuando la tabla de ruteo por caso del
 > `SKILL.md` no cubra un modelo o necesites el número exacto. Fuentes de verdad: las reglas del plan
-> en `opencode.ai/docs/go`; precios, solicitudes estimadas y límites en `opencode.ai/console/go` y en
-> el endpoint `https://opencode.ai/inference/go/v1/models` (la doc dejó de traer esa tabla). No las
-> confundas con `/docs/zen`, que cotiza a pago por uso. Las cifras caducan: en quince días
-> (2026-11-05 → 2026-11-20) cambió el esquema de cuota entero.
+> en `opencode.ai/docs/go`; solicitudes estimadas y límites en la página pública `opencode.ai/go`
+> (tabla *Est. requests / 5 hr*), en la consola y en el endpoint
+> `https://opencode.ai/inference/go/v1/models` (precios, límites, privacidad, modalidades). No las
+> confundas con `/docs/zen`, que cotiza a pago por uso. Las cifras caducan: del 2026-11-20 al
+> 2026-12-06 entraron cinco modelos, uno gratis pasó a pago y `kimi-k3.1-pro` cuadruplicó su límite.
 
 ## Catálogo completo del pool Go (cuota → límite → precio → contexto → índice → velocidad → peso)
+
+Solicitudes estimadas, límites y precios del **2026-12-06** (plan Go de 10 USD/mes). **límite** =
+cuánto cubre la bolsa compartida si usas solo ese modelo; un dólar gastado en él consume 1/límite de
+la bolsa mensual (ver *Cuota Go* en el SKILL.md). **II** = Artificial Analysis Intelligence Index
+**v5.0.2** (releído el 2026-12-06; rango = niveles de esfuerzo, — = AA no lo lista). **seg** = las
+dos corridas del 2026-12-06 del banco `test/bench-extraccion` (31 filas con cita desde un archivo
+local; domingo, off-peak; hasta 20 procesos `opencode` 2.4.5 simultáneos); † = no se re-midió, dato
+del 2026-11-20 (misma extracción); ‡ = dato del 2026-11-05 (otra extracción: comparable en orden, no
+en absoluto). Todas las corridas de hoy dieron 31/31 (dos modelos solo en modo tolerante, ver nota):
+la extracción no discrimina calidad, mide tiempo y costo. **peso** = % de la bolsa mensual que gastó
+una extracción: tokens × precio del endpoint ÷ límite (opencode 2.x ya no anota el costo).
+
+| id | req/5h | límite | USD/1M in/out | ctx | II (v5.0.2) | seg | peso | Nota |
+|----|-------:|:------:|---|:--:|:--:|:--:|:--:|------|
+| `deepseek-v4.1-flash` | 43,300 | 100 | 0.15/0.60 | 1M | 32 | 15, 18 | 0.004% | **DEFAULT del ancho y pre-revisor** (8/8 en 41s, 0.007%). Texto+imagen. Caché 0.003. Doble precio en peak. ZDR pactado hasta 2026-12-31 |
+| `hy4-flash` | 60,700 | 100 | 0.07/0.281 | 1M | 24 | 19, 18 | **0.002%** | **Nuevo (2026-11-30).** El que menos pesa del pool, sin peak, 0 días. Pre-revisó 8/8 en 35s (0.003%). II bajo: solo mecánico |
+| `glm-5.3-flash` | 6,320 | 60 | 0.15/0.50 | 1M | 28 | 18, 20† | 0.008%† | Segundo caballo de pago. Texto+imagen+video. Dio falsos OK como pre-revisor (2026-11-05) |
+| `gpt-6-luna` | 4,230 | 15 | 0.10/0.50 | 1.05M | 28 | 12, 17† | 0.024%† | Rápido; pre-revisó 8/8 en 39s (2026-11-20). Retiene 30 días. PDF. Mismo modelo en Codex |
+| `claude-haiku-5-5` | 3,850 | 15 | 0.10/0.50 | 1M | 25-37 | 15, 17† | 0.016-0.046%† | Unidad difícil rápida para material no sensible. PDF+imagen. Retiene 30 días. 0.50/2.50 arriba de 100K de contexto |
+| `minimax-m3.1-flash` | 3,880 | 20 | 0.15/0.60 | 1M | 29 | 17, 24† | 0.027%† | Rápido y exhaustivo como pre-revisor (52s, 8/8 el 2026-11-20). Texto+imagen+video |
+| `hy3` | 4,300 | 60 | 0.14/0.58 | 256K | — | 24, 30† | 0.010%† | Barato de peso, pero 256K de contexto y sin índice |
+| `glm-5.3` | 2,640 | 200 | 1.40/4.40 | 1M | — (32 en v5.0.1) | 34, 28 | 0.020% | Límite 200 sin aviso de promoción (era 500 hasta el 2026-11-22). 0 días. Pre-revisó 8/8 en 90s (0.04%) |
+| `longcat-2.5` | 11,400 | 60 | 0.30/1.20 | 1M | — | 46, 24 | 0.021% | **Antes gratis** (`longcat-2.5-free`), ahora de pago. Alojado en China. Omite el `|` final del formato (31/31 solo en modo tolerante) |
+| `kimi-k3.1-pro` | **588** | **60** | 2.00/10.00 | 1M | 47 | 18, 14 | 0.10% | **Semi-quirúrgico y unidad difícil desde el 2026-12-06** (antes 147 req/5h y límite 15). 0 días. Pre-revisó 8/8 en 54s (0.18%) |
+| `minimax-m4` | 790 | 15 | 0.80/3.10 | 1M | 47 | 19, 19 | 0.15% | **Nuevo (2026-12-03).** Segunda opinión de otra familia al nivel de K3.1 Pro. 0 días. Pre-revisó 8/8 en 55s (0.19%) |
+| `step-5` | 426 | 15 | 1.00/2.70 | 1M | 40 | 20, 14 | 0.12% | **Salió de preview (2026-11-30).** Numera las filas en vez del formato pedido (31/31 solo tolerante). Pre-revisó 8/8 en 32s (0.22%) |
+| `qwen4-max` | 463 | 15 | 1.50/4.50 | 1M | 43 | 14, 15 | 0.25% | Dominado desde el 2026-12-06 por `kimi-k3.1-pro` (II 47, menos de la mitad de peso). Pre-revisó 8/8 en 52s (0.48%) |
+| `glm-5.4` | 198 | 15 | 1.40/4.40 | 1M | 42 | 26, 38 | 0.30% | **Nuevo (2026-12-03).** Insignia de GLM con PDF; 208s en la pre-revisión (1.3% de la bolsa). Fuera del ruteo |
+| `qwen3.8-flash` | 5,400 | 30 | 0.15/0.47 | 1M | — | 62, 64† | 0.025%† | Lento. AA solo lista "Qwen3.8-Flash-Next" (28) |
+| `hy4` | 2,710 | 60 | 0.834/2.501 | 1M | 35 | 53, 81† | 0.066%† | II 35 con límite 60, pero lento y errático. Texto+imagen |
+| `mimo-v2.6-flash` | 30,100 | 60 | 0.14/0.28 | 1M | 27 | 77, 83† | 0.007%† | Barato por token pero lento. Omni (audio) |
+| `gemini-4-argon` | 142 | 15 | **4.00/20.00** | 1M | 51 | 68‡ | ~0.9% (estimado) | Precio ×2 desde el 2026-12-01 y límite 30 → 15: pesa ~4x lo de noviembre. Audio+video+imagen+PDF. **Retiene hasta 55 días** |
+| `kimi-k3` | 98 | 15 | 3.00/15.00 | 1M | — | 22‡ | — | Asiento Kimi del consejo. El más caro por token con límite 15: ~0.45% de la bolsa solo por arrancar un job |
+| `mimo-v2.6-pro` | 3,260 | 15 | 0.435/0.87 | 1M | 30 | 50‡ | — | Lento. Omni (audio) |
+| `gpt-5.6-luna` | 2,050 | 15 | 0.20/1.20 | 1.05M | — | 15‡ | — | Superado por `gpt-6-luna` |
+| `qwen3.7-plus` | 4,310 | 60 | 0.40/1.60 | 1M | — | 41‡ | — | Sin índice |
+| `minimax-m3` | 3,210 | 60 | 0.30/1.20 | 1M | — | 38‡ | — | Errático (14-63s) |
+| `deepseek-v4-pro` | 1,040 | 15 | 0.66/1.98 | 1M | 23 | 41‡ | — | II 23. Fuera del ruteo. Doble precio en peak |
+| `hy4-preview` | 1,350 | 30 | 0.834/2.501 | 1M | — | 86‡ | — | Errático. No lo rutees |
+| `qwen3.8-max` | 162 | 15 | 2.00/6.00 | 1M | — | 59‡ | — | Dominado por `kimi-k3.1-pro` y `qwen4-max` |
+| `subq-savant-1.4-free` | ~5/día | libre | gratis | 4M | — | 25, 77 | 0 | **Nuevo (2026-12-06).** No entrena pero **no es ZDR** (retiene y revisa). Tope diario propio: se cortó en la 6.ª solicitud |
+| `hy4-flash-free` (y `opencode/…`) | ~5/día | libre | gratis | 1M | — | 17, 17 | 0 | No entrena, 0 días. Se cortó en la 6.ª solicitud del día: un par de jobs, no un lote |
+| ~~`beam-contributor`~~ | ∞ | libre | gratis | 1M | — | — | — | 🚫 **VETADO** (2026-12-06; antes `beam-free`): ENTRENA con tus prompts, retiene 30 días |
+| ~~`iceman-contributor-free`~~ | — | libre | gratis | 262K | — | — | — | 🚫 **VETADO** (2026-11-05): ENTRENA con tus prompts (no ZDR); además el workspace lo bloquea |
+| ~~`grok-4.7`~~ | 169 | 15 | 2.00/6.00 | 500K | — | — | — | 🚫 **VETADO** (ver SKILL.md). Retiene 30 días |
+| ~~`muse-spark-1.3-contributor`~~ | 90,600 | 60 | 0.10/0.20 | 1M | — | — | — | 🚫 **VETADO** — entrena con tus datos |
+| ~~`muse-spark-1.2-contributor`~~ | 45,300 | 60 | 0.10/0.20 | 1M | — | — | — | 🚫 **VETADO** — entrena con tus datos |
+
+**Notas del catálogo:**
+- **El endpoint sirve 38 ids** (2026-12-06): 32 de chat, más `gemini-decision-1`,
+  `gpt-6-luna-decision`, `jev-1.14` (decisión) y tres de embeddings, que opencode no usa para chat y
+  cobran a precio de lista. Nuevos desde el 2026-11-20: `hy4-flash`, `glm-5.4`, `minimax-m4`, `step-5`
+  (antes `step-5-preview`), `longcat-2.5` (antes gratis), `beam-contributor` (antes `beam-free`),
+  `subq-savant-1.4-free` y `deepseek-v4-pro` de vuelta en la lista. Salieron: `kimi-k2.7-code`,
+  `longcat-2.0`, `step-5-preview`, `beam-free` y `longcat-2.5-free`.
+- **Cambios de límite y cuota desde el 2026-11-20:** `kimi-k3.1-pro` 15 → 60 y 147 → 588 req/5h;
+  `glm-5.3` 500 (promoción) → 200 y 6,600 → 2,640; `gemini-4-argon` 30 → 15, 566 → 142 y precio
+  2/10 → 4/20.
+- **Formato:** `step-5` y `longcat-2.5` rompen el formato exacto que pide el prompt (numeran o quitan
+  el `|` final): con un parser estricto dan 0/31 aunque los datos estén bien. Si los usas, pide el
+  formato con un ejemplo literal o califica en modo tolerante.
+- **Gratuitos de Zen nuevos** (no en Go): `opencode/mimo-v2.6-flash-free` (31/31, 32-44s; privacidad
+  ambigua), `nemotron-3.5-lightning-free` y `nemotron-3.5-super-vl-free` (NVIDIA: *"do not submit
+  personal or confidential data"*), y los stealth `tinsel-alpha-free` (no entrena, retiene 30 días),
+  `tidepool-alpha-free` y `seaglass-alpha-free` (entrenan).
+- Kimi directo (`kimi-code-plan-cn/*`): pausado por Antonio desde el 2026-11-05; no se re-probó.
+- **AA v5.0.2, tope del leaderboard el 2026-12-06** (esfuerzo máx.): Claude Fable 5.2 **65** · GPT-6.2
+  Astra **62** · Gemini 4 Neon 62 · Gemini 4 Carbon 60 · Claude Opus 5.5 59 · GPT-6.2 Sol **57** ·
+  Claude Sonnet 5.5 55 · Gemini 4 Hydrogen 54 · GPT-6.1 Terra 51 · Gemini 4 Argon 51 · **MiniMax-M4
+  47** · Kimi K3.1 Pro **47** · Qwen4 Max 43 · GLM-5.4 42 · Step 5 40 · Claude Haiku 5.5 37 · Hy4 35 ·
+  DeepSeek V4.1 Flash 32 · MiMo-V2.6-Pro 30 · MiniMax-M3.1-Flash 29 · GLM-5.3-Flash 28 · GPT-6 Luna
+  28 · MiMo-V2.6-Flash 27 · Hy4 Flash 24 · DeepSeek V4 Pro 23. `glm-5.3` ya no aparece.
+- Faltan en AA: `kimi-k3`, `glm-5.3`, `longcat-2.5`, `subq-savant-1.4`, `hy3`, `hy4-preview`,
+  `qwen3.7-plus`, `qwen3.8-flash`. Que no tengan índice no los descalifica.
+- Modalidades según el endpoint: PDF solo `gpt-6-luna`, `gpt-5.6-luna`, `claude-haiku-5-5`,
+  `gemini-4-argon`, `glm-5.4`, `grok-4.7` y los `muse-spark`; audio solo `gemini-4-argon`,
+  `mimo-v2.6-*` y `muse-spark`.
+
+> **Precio ≠ cuota ≠ límite ≠ velocidad.** El ancho va a los de límite alto y buena velocidad
+> (`deepseek-v4.1-flash`, `hy4-flash`, `glm-5.3-flash`); los gratuitos ya no aguantan un lote. Los de
+> <800 req/5h son unidades quirúrgicas, nunca el ancho.
+
+## Pre-revisión — banco sembrado de 8 unidades, medido el 2026-12-06
+
+Banco `test/bench-prerevision` (determinista): 8 unidades de la extracción de 31 filas, **U1** y
+**U6** limpias; **U2** un número alterado; **U3** dos filas intercambiadas junto con sus citas;
+**U4** dos filas omitidas con `===FIN===` presente; **U5** una fila inventada con cita fabricada;
+**U7** truncada a media fila; **U8** una cita no textual (una palabra cambiada). Plantilla de pre-revisión por referencia.
+
+| Pre-revisor | Tiempo | Unidades (8) | Peso en la bolsa de Go |
+|---|--:|:--:|:--:|
+| `step-5` | 32s | 8/8 | 0.22% |
+| `hy4-flash` | 35s | 8/8 | 0.003% |
+| `deepseek-v4.1-flash` | 41s | 8/8 | 0.007% |
+| `qwen4-max` | 52s | 8/8 | 0.48% |
+| `kimi-k3.1-pro` | 54s | 8/8 | 0.18% |
+| `minimax-m4` | 55s | 8/8 | 0.19% |
+| `glm-5.3` | 90s | 8/8 | 0.04% |
+| `glm-5.4` | 208s | 8/8 | 1.3% |
+| `hy4-flash-free`, `subq-savant-1.4-free` | 4-5s | — | 0 (`Free usage limit reached`) |
+
+Ninguna falsa alarma y ninguna falla sin detectar: **el banco sigue sin discriminar calidad**. Lo
+que separa es tiempo y peso. Decisión: default `deepseek-v4.1-flash`; material sensible
+`kimi-k3.1-pro` (antes `qwen4-max`, que pesa 2.7x más con 4 puntos menos de índice) o `minimax-m4`.
+Para discriminar de verdad hace falta un lote con fallas **semánticas**.
+
+## Histórico — catálogo y mediciones del 2026-11-20
+
+Se conservan tal cual. Entonces `kimi-k3.1-pro` tenía límite 15 y 147 req/5h, `glm-5.3` estaba en
+promoción y los gratuitos todavía aguantaban un lote.
+
+### Catálogo completo del pool Go (cuota → límite → precio → contexto → índice → velocidad → peso)
 
 Solicitudes estimadas y límites de la consola y del endpoint del **2026-11-20** (plan Go de 10
 USD/mes). **límite** = cuánto cubre la bolsa compartida si usas solo ese modelo; un dólar gastado en
@@ -89,7 +202,7 @@ límite).
 > `gemini-4-argon`, `qwen3.8-max`, `kimi-k3.1-pro`, `kimi-k3`) son 1-2 unidades quirúrgicas por
 > sesión, nunca el ancho.
 
-## Pre-revisión — lote de 8 unidades con fallas sembradas, medido el 2026-11-20
+### Pre-revisión — lote de 8 unidades con fallas sembradas, medido el 2026-11-20
 
 Unidades: 8 salidas de la extracción de arriba (31 filas × solicitudes y límite del plan Go, con
 cita), por referencia y con la fuente a la mano. Fallas sembradas por mí: **U01** y **U08** limpias;

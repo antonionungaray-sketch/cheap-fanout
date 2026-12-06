@@ -65,8 +65,9 @@ quieres editar los skills en su repo y verlos en vivo, sin pasar por el ciclo de
 
 | | Para qué | Obligatorio |
 |---|---|---|
-| [OpenCode CLI](https://opencode.ai) ≥ 1.18 + plan **Go** | los agentes baratos | sí |
+| [OpenCode CLI](https://opencode.ai) ≥ 1.18 + plan **Go** (verificado con 2.4.5) | los agentes baratos | sí |
 | `bash` + `timeout` (coreutils) | el dispatcher y sus plazos | sí |
+| `python3`, `jq` y `curl` | `go-budget` (lee la base de opencode y los límites del endpoint de Go) | para medir la cuota |
 | [Codex CLI](https://github.com/openai/codex) + login ChatGPT | jobs `codex`: un segundo presupuesto | no |
 | [Antigravity CLI](https://antigravity.google/docs/cli/reference) (`agy`) + Google AI Pro/Ultra | jobs `agy:<id>`: un tercer presupuesto, con búsqueda web. Requiere apagar *Enable Telemetry* en `agy` → `/config` y dejar constancia en `~/.config/cheap-fanout/agy-telemetry-off` | no |
 | Suscripción **Kimi For Coding** | **pausada en la máquina del autor desde 2026-11-05**: ya no se usa; K3 va por Go (`kimi-k3`) | no |
@@ -99,7 +100,7 @@ El campo del modelo elige la **puerta**, y cada puerta es un presupuesto indepen
 | Forma | Corre por | Presupuesto |
 |---|---|---|
 | `deepseek-v4.1-flash` | `opencode run -m opencode-go/<id>` | plan Go |
-| `hy4-flash-free` · `opencode/<id>-free` | `opencode run` | gratis (tope diario) |
+| `hy4-flash-free` · `opencode/<id>-free` | `opencode run` | gratis (~5 solicitudes al día por modelo) |
 | `<provider>/<id>` | `opencode run -m <ruta>` tal cual | el de ese proveedor |
 | `codex` / `codex:<m>` | `codex exec` | suscripción ChatGPT |
 
@@ -146,23 +147,24 @@ timeouts no se reintentan.
 
 `bin/go-budget` te dice antes de lanzar cuánto llevas usado de la bolsa en sus tres ventanas y qué
 modelo se la está comiendo, leyendo la base local de opencode y los límites vigentes del endpoint
-de Go:
+de Go. Con opencode 2.x, que ya no trae `opencode db` y anota costo cero en los mensajes de Go, lee
+la base con python3 y calcula cada mensaje con tokens × precio del endpoint:
 
 ```
 Bolsa compartida del plan Go (límites: endpoint de Go)
 ventana                         usado        USD
-5h (20% del mes)                   4%    $0.2781
-semana (desde lun 00 UTC)         10%    $1.4174 █
-mes (30d corridos)                46%   $10.6134 ████
+5h (20% del mes)                  22%    $1.0208 ██
+semana (desde lun 00 UTC)          9%    $1.0208
+mes (30d corridos)                16%    $5.0364 █
 
 modelo                          gasto mes límite     mes  semana      5h
-kimi-k3                           $2.4359     $15   16.2%    0.0%    0.0%
-minimax-m3.1-flash                $1.7639     $20    8.8%    6.6%    0.3%
-deepseek-v4.1-flash               $2.0793    $100    2.1%    0.8%    0.0%
+minimax-m3.1-flash                $1.1675     $20    5.8%    0.0%    0.0%
+qwen4-max                         $0.3694     $15    2.5%    2.0%    4.9%
+deepseek-v4.1-flash               $2.0848    $100    2.1%    0.1%    0.1%
 ```
 
-Esa tabla es la que decide qué hacer ante un `.status=77`: si la bolsa se agotó, el job va a un
-gratuito que no entrene o a `codex` (`GO_PLUS=1` y `GO_TEAMS=1` comparan contra los otros planes;
+Esa tabla es la que decide qué hacer ante un `.status=77`: si la bolsa se agotó, el job va a
+`codex` o `agy` (los gratuitos se cortan a las ~5 solicitudes por modelo al día) (`GO_PLUS=1` y `GO_TEAMS=1` comparan contra los otros planes;
 `GO_PERIOD_DAY=<día>` ajusta el mes a tu fecha de renovación).
 
 ## El invariante
@@ -175,12 +177,14 @@ señal, y que el conocimiento de entrenamiento del propio orquestador caduca.
 
 ## Estado
 
-Uso personal, verificado sobre Linux (Ubuntu 24.04) con OpenCode 1.19.5 y codex-cli 0.166.0 (no
-validado en OpenCode 2.x). Los precios, límites e índices citados en los SKILL.md se releyeron en la
-fuente el **2026-11-05** y **caducan** —cambiaron casi por completo entre el 2026-10-01 y esa fecha, y
+Uso personal, verificado sobre Linux con OpenCode **2.4.5** (2026-12-06; antes con 1.19.5) y
+codex-cli 0.167.0. opencode 2.x quitó `opencode db` y `--dir`: el helper y `go-budget` anteriores al
+2026-12-06 fallan con él. Los precios, límites e índices citados en los SKILL.md se releyeron en la
+fuente el **2026-12-06** y **caducan** —cambiaron casi por completo entre el 2026-10-01 y esa fecha, y
 antes entre el 2026-08-28 y el 2026-10-01—: la fuente de verdad es `opencode.ai/docs/go`. Ojo con no confundirla con `opencode.ai/docs/zen`, que cotiza los
 mismos modelos a otro precio porque es pago-por-uso.
 
 Qué cambió y con qué evidencia: [`CHANGELOG.md`](CHANGELOG.md) y
 [`Bugs/hallazgos-2026-10-01.md`](Bugs/hallazgos-2026-10-01.md). La puerta agy (1.7.0) se midió con agy 1.5.18:
-[`Bugs/hallazgos-2026-11-26.md`](Bugs/hallazgos-2026-11-26.md).
+[`Bugs/hallazgos-2026-11-26.md`](Bugs/hallazgos-2026-11-26.md). La relectura del catálogo y la adaptación a opencode 2.x (1.8.0):
+[`Bugs/hallazgos-2026-12-06.md`](Bugs/hallazgos-2026-12-06.md).

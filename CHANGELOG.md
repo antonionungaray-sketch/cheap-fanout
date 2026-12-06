@@ -4,6 +4,70 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/). L
 `.claude-plugin/plugin.json`. Para la evidencia detrás de cada cambio, ver los documentos de
 hallazgos en [`Bugs/`](Bugs/).
 
+## [1.8.0] — 2026-12-06
+
+> **Estado del release:** publicado el 2026-12-06. Lo pidió Antonio ("vuelve a revisar si es necesario
+> actualizar los modelos de opencode"); lo hizo Claude Opus 5.5. Evidencia:
+> [`Bugs/hallazgos-2026-12-06.md`](Bugs/hallazgos-2026-12-06.md).
+
+### Corregido — opencode 2.x rompió dos piezas en silencio
+
+- **`--dir` del helper fallaba**: opencode 2.x quitó la opción `--dir` de `opencode run`
+  ("Unrecognized flag", status 1). El helper ahora corre cada job desde el directorio de `--dir`
+  (un `cd` en un subshell); el prompt y el `.out` se resuelven antes, desde el cwd del helper.
+- **`go-budget` salía con exit 3** ("no pude leer la base"): usaba `opencode db`, que la 2.x quitó.
+  Ahora lee la base con python3 en solo lectura (`session_message` en 2.x, `message` en 1.x;
+  `GO_BUDGET_DB` para otra ruta).
+- **La 2.x anota `cost: 0` en los mensajes de opencode-go.** `go-budget` calcula esos mensajes con
+  tokens × precio del endpoint de Go, con tramos por contexto y multiplicador peak. Coincide al 0.1%
+  con los 1,043 mensajes que 1.x sí costeó, salvo donde el precio cambió después.
+- **El pre-vuelo del helper** imprimía un aviso con la ayuda de opencode. Con opencode ≥ 2 ahora
+  hace `opencode service start`; la carrera de SQLite entre jobs ya no aplica (12/12 simultáneos).
+
+### Cambiado — ruteo
+
+- **Semi-quirúrgico y unidad difícil: `kimi-k3.1-pro`.** Tiene II 47 y su límite subió de 15 a 60
+  (588 req/5h). Pesa menos de la mitad que `qwen4-max` (II 43) y hoy es igual de rápido. Respaldo:
+  `minimax-m4` (nuevo, II 47).
+- **Ancho al mínimo peso: `hy4-flash`** (nuevo, de pago: 0.002% de la bolsa por job, sin peak). Lo
+  usa en lugar de `hy4-flash-free`, porque los gratuitos se cortan a las ~5 solicitudes por modelo
+  al día.
+- **Pre-revisor con material sensible:** `kimi-k3.1-pro` o `minimax-m4`, en lugar de `qwen4-max` o
+  `hy4-flash-free`.
+- **Sustituto de otro lab en el consejo:** `minimax-m4` primero.
+- **Sin cambios:** el default del ancho y del pre-revisor siguen en `deepseek-v4.1-flash` (II 32
+  contra 24 de `hy4-flash`).
+- **Catálogo, privacidad y gratuitos** releídos (`reference/catalogo-go.md`):
+  - nuevos `glm-5.4`, `minimax-m4`, `step-5`, `hy4-flash` y `subq-savant-1.4-free`;
+  - `longcat-2.5` ya es de pago y `glm-5.3` tiene límite 200;
+  - Argon cuesta 4/20 con límite 15;
+  - el ZDR de DeepSeek vale hasta el 2026-12-31;
+  - índice AA v5.0.2.
+
+### ⚠ Cambio de comportamiento
+
+1. **`beam-contributor` queda vetado** en el helper y en `go-budget`: entrena con tus prompts, por
+   analogía exacta con `iceman-contributor-free`. Antonio lo confirmó el 2026-12-06.
+2. **`Free usage limit reached`** (el tope diario de un gratuito) cuenta como cuota: el job queda en
+   77, en lugar de 1. Si era el rescate de DeepSeek, el resultado no cambia (77).
+3. **`go-budget` incluye el ×2 de peak de DeepSeek** en lo que calcula. 1.x no lo aplicaba, así que
+   la cifra puede salir más alta que antes por el mismo uso.
+4. **`go-budget` necesita `python3`** (`install.sh --check` ahora lo lista, junto con `jq`).
+
+### Verificación
+
+- **Pruebas locales en verde:**
+  - `detectores-y-vetos`: veto de beam, firma del tope gratuito y una sección 7 con un opencode 2.x
+    falso;
+  - `go-budget.sh`, nueva: esquemas 2.x y 1.x, costo calculado, tramos, peak y modelo sin precio;
+  - las que ya existían: `dos-lotes`, `sqlite-race`, `agy-puerta`, `agy-budget`, `install-agy` y
+    las autopruebas de los bancos.
+- **Contra el helper anterior**, las 5 comprobaciones nuevas del helper fallan.
+- **En vivo con opencode 2.4.5:**
+  - `--dir` con ruta relativa;
+  - 12 jobs simultáneos;
+  - los dos bancos con 12 modelos (extracción) y 10 (pre-revisión).
+
 ## [1.7.0] — 2026-11-26
 
 > **Estado del release:** en la rama `feat/google-fanout`, sin publicar. Lo pidió Antonio; lo diseñó,

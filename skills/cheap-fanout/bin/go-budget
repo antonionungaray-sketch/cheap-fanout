@@ -13,7 +13,8 @@
 #     mes = 100% (se reinicia al iniciar el periodo de pago)
 # Consecuencia: agotar la bolsa bloquea TODOS los modelos de pago; cambiar de modelo ya NO
 # consigue presupuesto, solo cambia qué tan rápido lo gastas. Quedan fuera de la bolsa los
-# gratuitos (`hy4-flash-free`, `beam-free`, …) y, por otra puerta, `codex:*`.
+# gratuitos (`hy4-flash-free`, `opencode/deepseek-v4.1-flash-free`, …) y, por otras puertas,
+# `codex:*` y `agy:*`.
 #
 # Uso:
 #   go-budget                 # la bolsa en sus tres ventanas + cuánto aporta cada modelo
@@ -26,7 +27,7 @@
 # Exit code:  0 = holgado (<80% de la bolsa en las tres ventanas)
 #             1 = apretado (≥80% en alguna ventana)
 #             2 = agotado (≥100% en alguna ventana): ningún modelo de pago va a responder
-#             3 = no se pudo medir (falta opencode o la base)
+#             3 = no se pudo medir (falta python3, opencode o la base)
 #
 # De dónde salen los límites: del endpoint público `https://opencode.ai/inference/go/v1/models`
 # (campo `go.monthly_usage`), con caché de 24 h en ~/.cache/cheap-fanout/. Así una promoción
@@ -35,11 +36,12 @@
 # GO_PLUS=1 y GO_TEAMS=1 eligen la columna de ese plan.
 #
 # LÍMITES DE ESTA MEDICIÓN (léelos antes de confiar en el número):
-#   - Sale de la base local de sesiones de opencode (`opencode db`), así que solo cuenta lo
-#     gastado DESDE ESTA MÁQUINA. Si usas el plan desde otro lado, subestima.
-#   - El `cost` lo calcula opencode con su propia tabla de precios; es su estimación, no la
-#     factura del proveedor. En DeepSeek hay precio peak/off-peak: si el lote corrió en peak,
-#     la estimación puede quedarse corta.
+#   - Sale de la base local de sesiones de opencode (leída con python3; opencode 2.x ya no
+#     trae `opencode db`), así que solo cuenta lo gastado DESDE ESTA MÁQUINA. Si usas el plan
+#     desde otro lado, subestima.
+#   - Es una estimación, no la factura: con opencode 1.x usa el `cost` que anotó opencode (que
+#     no multiplicaba el peak de DeepSeek); con 2.x, que anota cost=0 en opencode-go, lo calcula
+#     con tokens × precio vigente del endpoint (peak incluido). Ver la nota junto al lector.
 #   - Un job cortado por plazo (124/137) lo cobra el proveedor, pero opencode no anota el costo
 #     del paso que estaba en curso: con timeouts en modelos caros, el gasto real es mayor.
 #   - Todo el gasto se pondera con el límite de HOY: si un límite cambió a mitad del mes, lo
@@ -73,45 +75,51 @@ command -v opencode >/dev/null 2>&1 || { echo "go-budget: opencode no está en P
 
 # Modelos vetados (ver SKILL.md). Aquí NO se ocultan: si aparecen con gasto es que algo se los
 # saltó, y eso es justo lo que quieres ver.
-VETADOS="muse-spark-1.2-contributor muse-spark-1.3-contributor iceman-contributor-free grok-4.6 grok-4.7"
+VETADOS="muse-spark-1.2-contributor muse-spark-1.3-contributor iceman-contributor-free beam-contributor grok-4.6 grok-4.7"
 
 # Tabla de respaldo: id · límite Go · Go Plus · Go Teams (USD/mes; 0 = gratuito, fuera de la
-# bolsa). Endpoint leído el 2026-11-20. `glm-5.3` va con su límite normal (15/120/20): los 500
-# de la promoción vencen el 2026-11-22 y el respaldo prefiere sobreestimar el consumo. Abajo de
-# la línea en blanco, modelos ya retirados: se quedan para contabilizar lo gastado en el mes.
+# bolsa). Endpoint leído el 2026-12-06 (solo modelos de chat). Abajo de la línea en blanco,
+# modelos ya retirados: se quedan para contabilizar lo gastado en el mes.
 TOPES='
 deepseek-v4.1-flash 100 200 105
 deepseek-v4-pro 15 60 20
-glm-5.3 15 120 20
+glm-5.3 200 400 205
+grok-4.7 15 60 20
+muse-spark-1.2-contributor 60 120 65
+muse-spark-1.3-contributor 60 120 65
 glm-5.3-flash 60 180 65
-gpt-6-luna 15 60 20
 gpt-5.6-luna 15 60 20
+gpt-6-luna 15 60 20
 claude-haiku-5-5 15 60 20
-gemini-4-argon 30 120 35
-hy4 60 240 65
-hy4-preview 30 120 35
 hy3 60 240 65
-kimi-k3.1-pro 15 60 20
+hy4-preview 30 120 35
 kimi-k3 15 60 20
-kimi-k2.7-code 60 180 65
-longcat-2.0 60 240 65
 mimo-v2.6-flash 60 120 65
 mimo-v2.6-pro 15 60 20
-minimax-m3.1-flash 20 80 25
 minimax-m3 60 180 65
-qwen4-max 15 60 20
+minimax-m3.1-flash 20 80 25
 qwen3.8-max 15 60 20
 qwen3.8-flash 30 90 35
 qwen3.7-plus 60 180 65
+kimi-k3.1-pro 60 120 65
+iceman-contributor-free 0 0 0
+gemini-4-argon 15 60 20
+hy4 60 240 65
+qwen4-max 15 60 20
+longcat-2.5 60 240 65
+step-5 15 60 20
+hy4-flash 100 200 105
+beam-contributor 0 0 0
+glm-5.4 15 60 20
+minimax-m4 15 60 20
+subq-savant-1.4-free 0 0 0
+
+kimi-k2.7-code 60 180 65
+longcat-2.0 60 240 65
 step-5-preview 15 60 20
-grok-4.7 15 60 20
-muse-spark-1.3-contributor 60 120 65
-muse-spark-1.2-contributor 60 120 65
 beam-free 0 0 0
 hy4-flash-free 0 0 0
 longcat-2.5-free 0 0 0
-iceman-contributor-free 0 0 0
-
 glm-5.2 60 180 65
 mimo-v2.5 60 120 65
 mimo-v2.5-pro 15 60 20
@@ -135,7 +143,7 @@ PLAN_COL=2; PLAN_NAME="Go"
 [ "${GO_PLUS:-0}" = 1 ]  && { PLAN_COL=3; PLAN_NAME="Go Plus"; }
 
 # Límites en vivo (id go plus teams). Vacío si no hay red/jq o si se pidió sin conexión.
-LIVE=""; LIM_SRC="tabla de respaldo (2026-11-20)"
+LIVE=""; CAT_FILE=""; LIM_SRC="tabla de respaldo (2026-12-06)"
 if [ "${GO_BUDGET_OFFLINE:-0}" != 1 ] && command -v jq >/dev/null 2>&1; then
   cache_dir="${XDG_CACHE_HOME:-$HOME/.cache}/cheap-fanout"; cache="$cache_dir/go-models.json"
   fresh=0
@@ -150,6 +158,7 @@ if [ "${GO_BUDGET_OFFLINE:-0}" != 1 ] && command -v jq >/dev/null 2>&1; then
     fi
   fi
   if [ -s "$cache" ]; then
+    CAT_FILE="$cache"
     LIVE="$(jq -r '.data[] | [.id, (.go.monthly_usage.go // 0), (.go.monthly_usage["go-plus"] // 0),
             (.go.monthly_usage["go-teams"] // 0)] | @tsv' "$cache" 2>/dev/null | tr '\t' ' ')"
     if [ -n "$LIVE" ]; then
@@ -181,25 +190,111 @@ if [ -n "${GO_PERIOD_DAY:-}" ]; then
   fi
 fi
 
-# Gasto por modelo y ventana: modelID<TAB>ventana<TAB>gastado (solo las filas con gasto).
-win_sql() { # $1 = etiqueta, $2 = segundos de la ventana
-  printf 'SELECT json_extract(data,"$.modelID"), "%s", COALESCE(SUM(json_extract(data,"$.cost")),0) FROM message
- WHERE json_extract(data,"$.providerID")="opencode-go"
-   AND json_extract(data,"$.time.created") >= (CAST(strftime("%%s","now") AS INTEGER)-%s)*1000
- GROUP BY 1' "$1" "$2"
-}
-sql="$(win_sql 5h 18000)
-UNION ALL
-$(win_sql 7d "$week_secs")
-UNION ALL
-$(win_sql 30d "$month_secs")"
+# La base de opencode. opencode 2.x quitó `opencode db`, así que se lee directo con el módulo
+# sqlite3 de python (solo lectura). Ruta: GO_BUDGET_DB, o la que reporte `opencode debug paths`
+# (2.x), o la de siempre.
+DB="${GO_BUDGET_DB:-}"
+[ -n "$DB" ] || DB="$(opencode debug paths 2>/dev/null | awk '$1=="db"{print $2; exit}')"
+[ -n "$DB" ] || DB="${XDG_DATA_HOME:-$HOME/.local/share}/opencode/opencode.db"
+command -v python3 >/dev/null 2>&1 || { echo "go-budget: falta python3 (lee la base de opencode)" >&2; exit 3; }
+[ -r "$DB" ] || { [ "$MODE" = quiet ] || echo "go-budget: no encuentro la base de opencode ($DB)" >&2; exit 3; }
 
-raw="$(opencode db "$sql" --format tsv 2>/dev/null)"; rc=$?
-if [ "$rc" != 0 ]; then
-  [ "$MODE" = quiet ] || echo "go-budget: no pude leer la base de opencode" >&2
+# Gasto por modelo y ventana: modelID<TAB>ventana<TAB>gastado, más una última línea
+# "#sinprecio<TAB>id,id" con los modelos cuyo costo no se pudo calcular.
+#   - opencode 1.x anota el `cost` de cada mensaje en la tabla `message`.
+#   - opencode 2.x migra esa historia a `session_message` y, para opencode-go, anota cost=0
+#     (medido el 2026-12-06 con 2.4.5). Ahí el costo se CALCULA: tokens × precio del endpoint de
+#     Go (tramos por contexto y multiplicador peak incluidos). Contrastado contra 1,043 mensajes
+#     con costo anotado por 1.x: coincide al 0.1% salvo donde el precio cambió después (Argon) y
+#     en peak de DeepSeek, que 1.x no multiplicaba y el endpoint sí.
+#   - Sin catálogo del endpoint usa los precios de la caché de opencode (sin peak ni tramos).
+raw="$(python3 -I - "$DB" "$CAT_FILE" "${XDG_CACHE_HOME:-$HOME/.cache}/opencode/models.json" \
+        18000 "$week_secs" "$month_secs" 2>/dev/null <<'PY'
+import datetime, json, sqlite3, sys, time
+db_path, cat_path, oc_cat_path = sys.argv[1:4]
+wins = [("5h", int(sys.argv[4])), ("7d", int(sys.argv[5])), ("30d", int(sys.argv[6]))]
+go = {}
+try:
+    go = {m["id"]: m for m in json.load(open(cat_path))["data"]} if cat_path else {}
+except Exception:
+    go = {}
+oc = {}
+try:
+    oc = json.load(open(oc_cat_path)).get("opencode-go", {}).get("models", {})
+except Exception:
+    oc = {}
+
+def flat(w):
+    return w if isinstance(w, (int, float)) else (min(w.values()) if isinstance(w, dict) and w else 0)
+
+def estimate(mid, t, ts):
+    tin, tout = t.get("input", 0), t.get("output", 0) + t.get("reasoning", 0)
+    cache = t.get("cache") or {}
+    cr, cw = cache.get("read", 0), cache.get("write", 0)
+    if mid in go:
+        c = go[mid]["cost"]["text"]; ctx = tin + cr + cw
+        pin = c["input"]["price"]; pc = c["input"].get("cache", {}); pout = c["output"]["price"]
+        for o in c["input"].get("overrides", []):
+            if ctx > o["when"]["context"]["gt"]:
+                pin = o["price"]; pc = o.get("cache", pc)
+        for o in c["output"].get("overrides", []):
+            if ctx > o["when"]["context"]["gt"]:
+                pout = o["price"]
+        f = 1
+        d = datetime.datetime.fromtimestamp(ts / 1000, datetime.timezone.utc)
+        day, hm = d.strftime("%a").lower(), d.strftime("%H:%M")
+        for mu in go[mid]["cost"].get("multipliers", []):
+            w = mu.get("when", {})
+            if day not in w.get("utc_days", {}).get("in", [day]):
+                continue
+            def ok(x):
+                h = x.get("utc_hours", {})
+                return (("gte" not in h) or hm >= h["gte"]) and (("lt" not in h) or hm < h["lt"])
+            if any(all(ok(x) for x in g.get("all", [])) for g in w.get("any", [{}])):
+                f = mu.get("factor", 1)
+        return f * (tin * pin + tout * pout + cr * pc.get("read", 0) + cw * flat(pc.get("write", 0))) / 1e6
+    if mid in oc and oc[mid].get("cost"):
+        c = oc[mid]["cost"]
+        return (tin * c.get("input", 0) + tout * c.get("output", 0)
+                + cr * c.get("cache_read", 0) + cw * c.get("cache_write", 0)) / 1e6
+    return None
+
+con = sqlite3.connect("file:%s?mode=ro" % db_path, uri=True)
+tables = {r[0] for r in con.execute("select name from sqlite_master where type='table'")}
+now = time.time() * 1000
+since = now - max(s for _, s in wins) * 1000
+if "session_message" in tables:
+    q = ("select data from session_message where type='assistant' and time_created >= ? "
+         "and json_extract(data,'$.model.providerID')='opencode-go'")
+    rows = ((json.loads(d), 2) for (d,) in con.execute(q, (since,)))
+else:
+    q = ("select data from message where json_extract(data,'$.providerID')='opencode-go' "
+         "and json_extract(data,'$.time.created') >= ?")
+    rows = ((json.loads(d), 1) for (d,) in con.execute(q, (since,)))
+spent, sin = {}, set()
+for r, v in rows:
+    mid = r["model"]["id"] if v == 2 else r.get("modelID")
+    ts = (r.get("time") or {}).get("created", 0)
+    cost = r.get("cost") or 0
+    if not cost > 0 and not (mid or "").endswith("-free"):
+        cost = estimate(mid, r.get("tokens") or {}, ts)
+        if cost is None:
+            sin.add(mid); cost = 0
+    cost = cost or 0
+    for name, secs in wins:
+        if ts >= now - secs * 1000:
+            spent[(mid, name)] = spent.get((mid, name), 0) + cost
+for (mid, name), s in spent.items():
+    print("%s\t%s\t%.6f" % (mid, name, s))
+print("#sinprecio\t%s" % ",".join(sorted(m for m in sin if m)))
+PY
+)"; rc=$?
+if [ "$rc" != 0 ] || [ -z "$raw" ]; then
+  [ "$MODE" = quiet ] || echo "go-budget: no pude leer la base de opencode ($DB)" >&2
   exit 3
 fi
-raw="$(printf '%s\n' "$raw" | tail -n +2)"   # fuera la cabecera; vacío = sin gasto en el mes
+sin_precio="$(printf '%s\n' "$raw" | awk -F'\t' '$1=="#sinprecio"{print $2}')"
+raw="$(printf '%s\n' "$raw" | grep -v '^#sinprecio')"   # vacío = sin gasto en el mes
 
 bar() { local n=$(( ${1:-0} / 10 )) i=0 b=""; [ "$n" -gt 10 ] && n=10
         while [ "$i" -lt "$n" ]; do b="${b}█"; i=$((i+1)); done; printf '%s' "$b"; }
@@ -275,6 +370,7 @@ case "$MODE" in
     echo
     echo "Ojo: un job cortado por plazo (status 124/137) se cobra pero opencode no registra su costo;"
     echo "  si hubo timeouts en modelos caros, el gasto real es mayor que el de esta tabla."
+    [ -n "$sin_precio" ] && echo "Sin precio conocido (cuentan como 0 USD; el consumo real es mayor): ${sin_precio}."
     [ -n "$sin_limite" ] && echo "Sin límite conocido (no suman a la bolsa; el consumo real es mayor): ${sin_limite}."
     if [ -n "$vetado_con_gasto" ]; then
       echo "OJO — modelo VETADO con gasto en el mes: ${vetado_con_gasto}."
@@ -283,9 +379,9 @@ case "$MODE" in
     case "$worst" in
       0) echo "holgado — el ancho puede ir a opencode-go";;
       1) echo "APRETADO — la bolsa está ≥80% en una ventana: cambiar de modelo de pago NO libera"
-         echo "  presupuesto; manda el ancho a un gratuito sin entrenamiento (hy4-flash-free) o a codex";;
+         echo "  presupuesto; manda el ancho a codex o agy (los gratuitos se cortan a las ~5 solicitudes/día)";;
       2) echo "AGOTADO — la bolsa llegó a 100% en una ventana: ningún modelo de pago de Go responde."
-         echo "  Usa un gratuito sin entrenamiento (hy4-flash-free) o codex hasta que se reinicie";;
+         echo "  Usa codex o agy hasta que se reinicie (los gratuitos se cortan a las ~5 solicitudes/día)";;
     esac
     ;;
 esac

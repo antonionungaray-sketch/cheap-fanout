@@ -10,6 +10,11 @@
 > presupuesto), `go-budget` se reescribió para medirla y entraron GPT-6.2 en Codex, `qwen4-max` y
 > `hy4-flash-free`. Nada de eso está abajo: usa `SKILL.md` y `bin/`.
 >
+> **Aviso del 2026-12-06:** opencode 2.x quitó `opencode db` y `--dir` de `opencode run` y dejó de
+> anotar el costo de Go; el helper y `go-budget` de `bin/` ya lo manejan, **el helper embebido abajo
+> no** (su `--dir` falla con "Unrecognized flag"). Entraron `hy4-flash`, `kimi-k3.1-pro` con límite 60,
+> `minimax-m4`, `glm-5.4` y `step-5`; `beam-contributor` está vetado.
+>
 > **⚠ Foto congelada — no es la fuente vigente.** Desde entonces cambió lo siguiente y este
 > documento NO lo refleja; para lo actual usa `SKILL.md` y `bin/` de este repo (releídos el
 > **2026-10-01**): (1) el plan Go ya no tiene pozo global, los límites son **por modelo** (5h = 20%,

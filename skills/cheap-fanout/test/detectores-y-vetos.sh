@@ -19,7 +19,10 @@
 #   6. is_quota_error distingue el error real de cuota de un informe que solo cita la frase y
 #      de un timeout; y, con un opencode FALSO en el PATH, el helper rescata un job de
 #      deepseek-v4.1-flash en su gemelo free (status 0 + .rescued), no rescata otros modelos,
-#      respeta --on-quota off y deja 77 si el gemelo también falla.
+#      respeta --on-quota off y deja 77 si el gemelo también falla. También reconoce el tope
+#      diario de los gratuitos ("Free usage limit reached", 2026-12-06).
+#   7. Con un opencode 2.x FALSO (sin `db`, sin `--dir`): --dir se aplica con cd y el .out queda
+#      junto al jobs.tsv; el pre-vuelo arranca el servicio en vez de `opencode db`.
 #   5. is_capacity_error detecta la saturación del proveedor ([overloaded], [prefill_cap_refused])
 #      solo cuando es el error final de opencode, no cuando un informe la cita; y, con un opencode
 #      FALSO en el PATH, el helper reintenta el job y deja 76 si la saturación persiste.
@@ -73,7 +76,8 @@ check_vetoed() { # <modelo>
 }
 for m in muse-spark-1.2-contributor muse-spark-1.3-contributor grok-4.6 grok-4.7 \
          iceman-contributor-free opencode-go/iceman-contributor-free opencode/iceman-contributor-free \
-         opencode/muse-spark-1.3-contributor-free opencode-go/grok-4.7 codex:grok-4.7; do
+         opencode/muse-spark-1.3-contributor-free opencode-go/grok-4.7 codex:grok-4.7 \
+         beam-contributor opencode-go/beam-contributor; do
   check_vetoed "$m"
 done
 
@@ -145,6 +149,7 @@ mkdir -p "$WORK/bin"
 cat > "$WORK/bin/opencode" <<'FAKE'
 #!/usr/bin/env bash
 [ "$1" = db ] && exit 0
+[ "$1" = --version ] && { echo 1.19.5; exit 0; }   # el helper pregunta la versión en pre-vuelo
 n="$(cat "$FAKE_COUNTER" 2>/dev/null || echo 0)"; n=$((n + 1)); echo "$n" > "$FAKE_COUNTER"
 echo "> build · fake"
 if [ "$n" -le "${FAKE_FAILS:-1}" ]; then
@@ -190,6 +195,10 @@ if is_quota_error "$WORK/qcita.out" 124; then bad "timeout que cita la firma tom
 else ok "job vencido por plazo (124) que cita la firma → NO es cuota"; fi
 if is_quota_error "$WORK/qcita.out" 1; then ok "job que falló (exit 1) con la firma → cuota"
 else bad "job fallido con la firma NO detectado"; fi
+# el tope diario de los gratuitos (firma real del 2026-12-06, exit 1)
+printf '\n> build · hy4-flash-free\n\033[91m\033[1mError: \033[0mFree usage limit reached. Connect a provider or subscribe to OpenCode Go to keep going, or switch models.\n' > "$WORK/qfree.out"
+if is_quota_error "$WORK/qfree.out" 1; then ok "tope diario de un gratuito (exit 1) → cuota"
+else bad "tope diario de un gratuito NO detectado"; fi
 
 # De punta a punta con un opencode FALSO: la puerta Go siempre responde "sin cuota"; el gemelo
 # free responde bien salvo FAKE_TWIN_FAILS=1. Cada llamada anota su modelo en $FAKE_LOG.
@@ -197,6 +206,7 @@ mkdir -p "$WORK/binq"
 cat > "$WORK/binq/opencode" <<'FAKE'
 #!/usr/bin/env bash
 [ "$1" = db ] && exit 0
+[ "$1" = --version ] && { echo 1.19.5; exit 0; }   # el helper pregunta la versión en pre-vuelo
 if [ "$1" = models ]; then
   printf 'opencode/deepseek-v4.1-flash-free\nopencode/mimo-v2.6-flash-free\nopencode-go/deepseek-v4.1-flash\nopencode-go/glm-5.3-flash\n'
   exit 0
@@ -255,6 +265,31 @@ if [ "$(cat "$WORK/q.out.status")" = 77 ] && [ ! -e "$WORK/q.out.rescued" ] \
    && [ "$(calls)" = "opencode-go/deepseek-v4.1-flash opencode/deepseek-v4.1-flash-free" ]; then
   ok "el gemelo también falla (tope diario) → 77, un solo intento, sin marca de rescate"
 else bad "gemelo fallido: status=$(cat "$WORK/q.out.status") llamadas=[$(calls)]"; fi
+
+echo "== 7. opencode 2.x: --dir con cd y pre-vuelo con el servicio =="
+# Un opencode 2.x FALSO: rechaza --dir como el real ("Unrecognized flag"), no tiene `db`, anota
+# en $FAKE_LOG cada `service …` y responde con su cwd.
+mkdir -p "$WORK/bin2" "$WORK/repo2" "$WORK/cwd2"
+cat > "$WORK/bin2/opencode" <<'FAKE'
+#!/usr/bin/env bash
+case "$1" in
+  --version) echo "opencode v2.4.5"; exit 0;;
+  db) echo "ERROR"; echo "  Unrecognized flag: --format in command opencode"; exit 1;;
+  service) echo "service $2" >> "$FAKE_LOG"; echo "http://127.0.0.1:1"; exit 0;;
+esac
+for a in "$@"; do [ "$a" = --dir ] && { echo "ERROR"; echo "  Unrecognized flag: --dir in command opencode run"; exit 1; }; done
+echo "> build · fake"; echo "CWD=$(pwd -P)"
+FAKE
+chmod +x "$WORK/bin2/opencode"
+printf 'x' > "$WORK/cwd2/p.md"; printf 'deepseek-v4.1-flash\tp.md\to.out\n' > "$WORK/cwd2/j.tsv"
+: > "$WORK/fake2.log"
+( cd "$WORK/cwd2" && PATH="$WORK/bin2:$PATH" FAKE_LOG="$WORK/fake2.log" "$HELPER" --dir ../repo2 j.tsv > "$WORK/run2.txt" 2>&1 )
+if [ "$(cat "$WORK/cwd2/o.out.status" 2>/dev/null)" = 0 ] && grep -q "CWD=$(cd "$WORK/repo2" && pwd -P)\$" "$WORK/cwd2/o.out"; then
+  ok "--dir ../repo2 → el job corre DENTRO del repo y el .out queda junto al jobs.tsv"
+else bad "--dir con opencode 2.x: status=$(cat "$WORK/cwd2/o.out.status" 2>/dev/null) out=[$(tail -2 "$WORK/cwd2/o.out" 2>/dev/null)]"; fi
+if grep -qx 'service start' "$WORK/fake2.log" && ! grep -q 'precalentar' "$WORK/run2.txt"; then
+  ok "pre-vuelo 2.x → \`opencode service start\`, sin aviso de \`opencode db\`"
+else bad "pre-vuelo 2.x: log=[$(tr '\n' ' ' < "$WORK/fake2.log")] salida=[$(head -2 "$WORK/run2.txt")]"; fi
 
 echo
 if [ "$fail" = 0 ]; then echo "PASS: detectores, vetos, alias, rescate, saturación y cuota"; exit 0; fi

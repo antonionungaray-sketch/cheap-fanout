@@ -59,7 +59,8 @@
 #   Consulta el presupuesto con el script hermano `go-budget` antes de lanzar un lote grande.
 #
 # Cada job corre:
-#   opencode: opencode run --auto -m <ruta> [--dir REPO] "$(cat prompt_file)" > out_file 2>&1
+#   opencode: (cd REPO; opencode run --auto -m <ruta> "$(cat prompt_file)") > out_file 2>&1
+#             (--dir se aplica con cd: opencode 2.x quitó la opción --dir de `opencode run`)
 #   codex   : codex exec --skip-git-repo-check --ephemeral -s $SANDBOX [-C REPO] \
 #               [-m <m>] -o out_file "$(cat prompt_file)" > out_file.log 2>&1
 #
@@ -98,6 +99,8 @@
 #     caliente. Por eso el helper hace DOS cosas:
 #       a) PRE-VUELO: precalienta la base UNA vez, en serie (`opencode db "SELECT 1"`), tomando
 #          un flock global si el sistema lo tiene — así dos lotes simultáneos no se pelean.
+#          Con opencode 2.x (sin `opencode db`; la base la abre un servicio de fondo) el pre-vuelo
+#          es `opencode service start`, idempotente.
 #       b) REINTENTO: si un job igual choca, lo reintenta con backoff exponencial + jitter.
 #          Sale barato: el choque ocurre ANTES de llamar al modelo, así que no cuesta tokens.
 #     Ajustes: CHEAP_FANOUT_RETRIES (3), CHEAP_FANOUT_RETRY_BASE (2s), CHEAP_FANOUT_NO_WARMUP=1.
@@ -118,7 +121,8 @@
 #     sigue saturado, deja 76 para que lo relances en otro modelo (p. ej. minimax-m3.1-flash).
 #     Ajustes: CHEAP_FANOUT_CAP_RETRIES (2), CHEAP_FANOUT_CAP_RETRY_BASE (10s).
 #   - En jobs codex, out_file trae SOLO el mensaje final; la traza completa va a out_file.log.
-#   - Modelos VETADOS (muse-spark-1.2/1.3-contributor, iceman-contributor-free, grok-4.6/4.7 y sus
+#   - Modelos VETADOS (muse-spark-1.2/1.3-contributor, iceman-contributor-free, beam-contributor,
+#     grok-4.6/4.7 y sus
 #     gemelos -free): el lote se
 #     rechaza entero en pre-vuelo con exit 2. Override por invocación: CHEAP_FANOUT_ALLOW_VETOED=1.
 #     La cuota de ChatGPT NO se autodetecta (no tengo la firma de su error verificada).
@@ -206,7 +210,7 @@ esac
 #   iceman-contributor        : gratis "a cambio de usar tus prompts y respuestas para mejorar el modelo"
 #                               y no es ZDR (2026-11-05; vetado por el usuario). OJO: aquí va SIN el sufijo
 #                               '-free' porque bare_id() lo quita antes de comparar.
-VETOED="muse-spark-1.2-contributor muse-spark-1.3-contributor iceman-contributor grok-4.6 grok-4.7"
+VETOED="muse-spark-1.2-contributor muse-spark-1.3-contributor iceman-contributor beam-contributor grok-4.6 grok-4.7"
 ALLOW_VETOED="${CHEAP_FANOUT_ALLOW_VETOED:-0}"
 
 # id desnudo de un modelo, sea cual sea la puerta: quita el prefijo de proveedor, el 'codex:' y
@@ -369,7 +373,11 @@ ARGV_PROMPT_MAX="${CHEAP_FANOUT_ARGV_MAX:-$ARGV_MAX_DEF}"
 # No cuenta un job que venció su plazo (124/137), ni uno que salió bien (exit 0) y solo cita
 # la frase a media salida (un informe sobre este mismo helper o su troubleshooting). No pude
 # provocar el error real para ver su exit code: por eso la cola basta aunque el exit sea 0.
-QUOTA_RE='provider rate limit exceeded|error from provider \(console go\)'
+# Desde 2026-12-06 también cuenta el tope diario de los GRATUITOS, que es por modelo y corto
+# (hy4-flash-free y subq-savant-1.4-free se cortaron en la 6.ª solicitud del día). Su firma, vista
+# en el .out real con exit 1:
+#   Error: Free usage limit reached. Connect a provider or subscribe to OpenCode Go to keep going, or switch models.
+QUOTA_RE='provider rate limit exceeded|error from provider \(console go\)|free usage limit reached'
 is_quota_error() {
   grep -qiE "$QUOTA_RE" "$1" 2>/dev/null || return 1
   case "${2:-}" in 124|137) return 1;; esac
@@ -457,6 +465,17 @@ cap_backoff_secs() {
 # Nunca es fatal: si no se puede precalentar, el lote sigue y la capa de reintento lo cubre.
 _warm_try() {
   local tries=0 rc=0 out
+  # opencode 2.x ya no abre la base desde cada `opencode run`: la abre UN servicio de fondo
+  # (`opencode serve --service`) y los `run` se conectan a él, así que la carrera de arranque ya
+  # no es entre jobs. Lo que sí conviene es que el servicio ya esté arriba antes de soltar N
+  # jobs, para que no intenten levantarlo todos a la vez. `opencode service start` es idempotente
+  # (si ya corre, imprime su URL y sale con 0). Tampoco existe `opencode db` en 2.x.
+  local major; major="$(opencode --version 2>/dev/null < /dev/null | grep -oE '[0-9]+' | head -1)"
+  if [ "${major:-0}" -ge 2 ] 2>/dev/null; then
+    opencode service start >/dev/null 2>&1 < /dev/null \
+      || echo "cheap-fanout: aviso — no pude arrancar el servicio de opencode; sigo igual." >&2
+    return 0
+  fi
   out="$(mktemp "${TMPDIR:-/tmp}/cheap-fanout-warm.XXXXXX")" || return 2
   while :; do
     rc=0
@@ -489,6 +508,17 @@ warm_opencode_db() {
   fi
   [ "$rc" = 1 ] && echo "cheap-fanout: aviso — la base de opencode sigue bloqueada tras $WARM_TRIES intentos." >&2
   return 0
+}
+
+# Un job de opencode. opencode 2.x quitó `--dir` de `opencode run` ("Unrecognized flag: --dir",
+# 2026-12-06): el directorio de trabajo del job es el cwd del proceso, en 1.x y en 2.x. Por eso
+# --dir REPO se aplica con un `cd` dentro de un subshell; el prompt se lee y el .out se abre ANTES,
+# desde el cwd del helper, para que las rutas relativas del jobs.tsv sigan valiendo.
+# Usa el arreglo `tmo` (plazo) de run_job por alcance dinámico.
+oc_run() { # $1 = ruta del modelo, $2 = prompt_file, $3 = out_file
+  local prompt; prompt="$(cat "$2")"
+  ( if [ -n "$REPO" ]; then cd "$REPO" || exit 2; fi
+    exec "${tmo[@]}" opencode run --auto -m "$1" "$prompt" ) > "$3" 2>&1 < /dev/null
 }
 
 # Caracteres de CUERPO útil en un .out de opencode: sin códigos ANSI (\x1b[…m), sin la cabecera
@@ -878,8 +908,6 @@ run_one() {
       # con `/` es una ruta provider/id de opencode y va tal cual; sin `/`, es del plan Go;
       # `kimi-for-coding/*` se traduce al proveedor nuevo (ver resolve_mpath)
       local mpath; mpath="$(resolve_mpath "$model")"
-      local dirarg=()
-      [ -n "$REPO" ] && dirarg=(--dir "$REPO")
       # Reintento de la carrera de SQLite (ver cabecera). Barato: cuando opencode pierde el lock
       # muere ANTES de llamar al modelo, así que el reintento no gasta tokens. Cubre las TRES
       # caras de la misma carrera: `database is locked`, la colisión de migraciones
@@ -887,8 +915,7 @@ run_one() {
       local attempt=0 cap_attempt=0
       while :; do
         rc=0
-        "${tmo[@]}" opencode run --auto -m "$mpath" "${dirarg[@]}" "$(cat "$pf")" \
-          > "$of" 2>&1 < /dev/null || rc=$?
+        oc_run "$mpath" "$pf" "$of" || rc=$?
         # saturación del proveedor: relanza el job entero tras una espera (ver cabecera)
         if is_capacity_error "$of" && [ "$cap_attempt" -lt "$CAP_RETRIES" ]; then
           cap_attempt=$((cap_attempt + 1))
@@ -934,8 +961,7 @@ run_one() {
         local twin=""
         [ "$ON_QUOTA" = free ] && twin="$(free_twin "$mpath")"
         if [ -n "$twin" ]; then
-          "${tmo[@]}" opencode run --auto -m "$twin" "${dirarg[@]}" "$(cat "$pf")" \
-            > "$of" 2>&1 < /dev/null; rc=$?
+          oc_run "$twin" "$pf" "$of"; rc=$?
           echo "$twin" > "${of}.gate"
           if is_quota_error "$of" "$rc" || [ "$rc" != 0 ]; then
             rc="${QUOTA_STATUS}"

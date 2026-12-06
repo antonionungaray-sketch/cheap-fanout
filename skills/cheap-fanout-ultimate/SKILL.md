@@ -45,13 +45,15 @@ como archivo, así que no depende del sandbox de codex (que aquí funciona: perf
 cargado, reverificado el 2026-11-05).
 
 **Kimi directo (Allegretto) está pausado desde el 2026-11-05: el asiento Kimi va por Go (`kimi-k3`).**
-Si `kimi-k3` falla, el sustituto que conserva al lab es `kimi-k3.1-pro` (II 46; ojo: desde el
-2026-11-20 Go tiene una sola bolsa, así que si lo que se agotó fue la cuota tampoco responderá): dio el mismo mecanismo completo en la prueba pero
-tardó **244s**, así que cabe en el plazo de `8m` pero no esperes rapidez. Si Kimi falla por completo,
-el sustituto tiene que ser de **OTRO lab**: `opencode-go/gemini-4-argon` (Google; II 50; 566 req/5h; 62s y mecanismo completo en la prueba;
-**retiene hasta 55 días** desde la doc del 2026-11-20 y su precio se duplica el 2026-12-01),
-`opencode-go/qwen4-max` (Alibaba; **nuevo**; II 43; 463 req/5h; 0 días de retención; sin probar como
-asiento) u `opencode-go/glm-5.3` (Zhipu; II 23-32). **No sustituyas con `gpt-6.1-terra` ni con otro modelo de OpenAI** (ya hay un asiento OpenAI:
+Si `kimi-k3` falla, el sustituto que conserva al lab es `kimi-k3.1-pro` (II 47; ojo: desde el
+2026-11-20 Go tiene una sola bolsa, así que si lo que se agotó fue la cuota tampoco responderá): dio el mismo mecanismo completo en la prueba,
+aunque entonces tardó **244s** (2026-11-05); el 2026-12-06 hizo 14-18s en una extracción y 54s en una
+pre-revisión, con límite 60 y 588 req/5h. Sigue con plazo de `8m`. Si Kimi falla por completo,
+el sustituto tiene que ser de **OTRO lab**: `opencode-go/minimax-m4` (MiniMax; **nuevo, 2026-12-03**; II 47, igual
+que K3.1 Pro; 790 req/5h; 0 días de retención; sin probar como asiento), `opencode-go/gemini-4-argon`
+(Google; II 51; 142 req/5h; 62s y mecanismo completo en la prueba; **retiene hasta 55 días** y cuesta
+4/20 desde el 2026-12-01), `opencode-go/qwen4-max` (Alibaba; II 43; 0 días) u `opencode-go/glm-5.4`
+(Zhipu; nuevo; II 42; lento: 208s en una pre-revisión). **No sustituyas con `gpt-6.1-terra` ni con otro modelo de OpenAI** (ya hay un asiento OpenAI:
 Sol; y Terra dio solo 3 de 6 términos de la causa) ni con DeepSeek. **`grok-4.6` y `grok-4.7` no son
 opción: están fuera** (ver *Modelos vetados* en el skill cheap-fanout), y el helper rechaza el lote
 entero si aparecen. Anótalo en el log: un consejo con asiento sustituto no es comparable con uno
@@ -59,12 +61,12 @@ normal.
 
 **Privacidad de los asientos — el paquete del consejo lleva el problema completo.** Ya está la
 regla de no mandar datos identificables del cliente; súmale la del lado del modelo (tabla de
-`opencode.ai/docs/go`, leída 2026-11-20). Están **vetados de raíz** y el helper los rechaza en
-pre-vuelo: `muse-spark-1.2-contributor`, `muse-spark-1.3-contributor` e `iceman-contributor-free`
-(entrenan con tus datos, no son ZDR), `grok-4.6` y `grok-4.7` — jamás como asiento ni para nada de este flujo. De los que
-quedan, `gpt-6-luna`, `gpt-5.6-luna`, `claude-haiku-5-5` y `beam-free` retienen 30 días, **`gemini-4-argon`
-hasta 55**, DeepSeek tiene un acuerdo ZDR solo hasta el 2026-11-30, y el resto del pool 0 días
-(`kimi-k3`, `kimi-k3.1-pro`, `qwen4-max` y `glm-5.3` incluidos). Si el paquete toca material sensible, el consejo va por codex
+`opencode.ai/docs/go`, leída 2026-12-06). Están **vetados de raíz** y el helper los rechaza en
+pre-vuelo: `muse-spark-1.2-contributor`, `muse-spark-1.3-contributor`, `iceman-contributor-free` y
+`beam-contributor` (entrenan con tus datos), `grok-4.6` y `grok-4.7` — jamás como asiento ni para nada de este flujo. De los que
+quedan, `gpt-6-luna`, `gpt-5.6-luna` y `claude-haiku-5-5` retienen 30 días, **`gemini-4-argon`
+hasta 55**, DeepSeek tiene un acuerdo ZDR solo hasta el 2026-12-31, y el resto del pool 0 días
+(`kimi-k3`, `kimi-k3.1-pro`, `minimax-m4`, `qwen4-max`, `glm-5.4` y `glm-5.3` incluidos). Si el paquete toca material sensible, el consejo va por codex
 (suscripción tuya) + un asiento Go de 0 días de retención (`kimi-k3`), nunca por un modelo de 30 días.
 
 ## Flujo
@@ -182,9 +184,9 @@ máx 800 palabras, densidad sobre extensión.
 | `gpt-6.2-sol` da "not supported when using Codex with a ChatGPT account" | Tu Codex no conoce el modelo: actualiza (`npm i -g @openai/codex@latest`; aquí responde con 0.167.0) o usa `codex:gpt-6.1-sol` (≥ 0.159.1) o `codex:gpt-6-astra` mientras tanto. `gpt-6.2-terra` da el mismo error porque no existe para cuentas ChatGPT |
 | Asiento K3 >8 min | El helper ya lo mató (`.status`=124). Consejo degrada a Sol + tu postura. Anota el timeout en el log |
 | Asiento Kimi falla al instante con `Your current subscription does not have access to Kimi Code right now` | Usaste la ruta directa pausada (`kimi-code-plan-cn/*`). Cámbiala a `kimi-k3` (Go). Si el fallo es `UnknownError` con `opencode-go/kimi-k3`, prueba `opencode run -m opencode-go/kimi-k3 "Responde exactamente: PONG"` y `go-budget --model kimi-k3` |
-| `kimi-k3` caído o sin cuota en Go | Si está caído, prueba `kimi-k3.1-pro` (mismo lab, ~4 min); si es cuota, la bolsa de Go es una sola y ningún modelo de pago responderá (fila siguiente). Si Kimi falla por completo: un frontier de OTRO lab (`opencode-go/gemini-4-argon`, `opencode-go/qwen4-max`, `opencode-go/glm-5.3`); nunca por DeepSeek, `gpt-6.1-terra` ni `grok-4.6`/`grok-4.7`, que están fuera. Anota la sustitución en el log |
+| `kimi-k3` caído o sin cuota en Go | Si está caído, prueba `kimi-k3.1-pro` (mismo lab; 54s en la pre-revisión del 2026-12-06); si es cuota, la bolsa de Go es una sola y ningún modelo de pago responderá (fila siguiente). Si Kimi falla por completo: un frontier de OTRO lab (`opencode-go/minimax-m4`, `opencode-go/gemini-4-argon`, `opencode-go/qwen4-max`, `opencode-go/glm-5.4`); nunca por DeepSeek, `gpt-6.1-terra` ni `grok-4.6`/`grok-4.7`, que están fuera. Anota la sustitución en el log |
 | Asiento Go rebotado por cuota | Corre `go-budget`: desde la doc del 2026-11-20 todos los modelos de pago de Go gastan de **una bolsa compartida** (cada dólar pesa 1/límite del modelo), así que cambiar a otro modelo Go de pago no ayuda. El consejo degrada a codex + tu postura; la ventana de 5h se libera sola |
-| `cheap-fanout: MODELO VETADO` al lanzar los asientos | Un asiento apunta a `muse-spark-1.x-contributor`, `iceman-contributor-free` o `grok-4.6`/`grok-4.7`. No uses el override: cámbialo por `qwen4-max`, `gemini-4-argon` o `glm-5.3` |
+| `cheap-fanout: MODELO VETADO` al lanzar los asientos | Un asiento apunta a `muse-spark-1.x-contributor`, `iceman-contributor-free`, `beam-contributor` o `grok-4.6`/`grok-4.7`. No uses el override: cámbialo por `minimax-m4`, `qwen4-max` o `gemini-4-argon` |
 | `consejo-sol.out` vacío pero status=0 | Mira `consejo-sol.out.log`: el helper vuelca ahí la traza de codex |
 | Sol devuelve dato factual sin fuente | No lo adoptes sin verificar en primaria (Sol no tiene web) |
 | Los dos asientos coinciden en todo | Sospecha prior compartido; verifica el claim central en primaria antes de celebrarlo. Anota "sin desacuerdo" en el log |
